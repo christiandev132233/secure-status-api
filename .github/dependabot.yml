@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # let others find a bad release first
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # let others find a bad release first
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # let others find a bad release first
+  - package-ecosystem: terraform
+    directory: /terraform
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # let others find a bad release first

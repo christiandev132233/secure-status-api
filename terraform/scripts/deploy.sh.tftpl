@@ -1,0 +1,50 @@
+#!/bin/bash
+# Runs on the server for every deployment. AWS fills in imageTag.
+set -eu
+tag="{{ imageTag }}"
+repository="${repository}"
+
+start() {
+  docker rm -f app > /dev/null 2>&1 || true
+  docker run -d --name app --restart unless-stopped \
+    -p 80:8080 \
+    -e APP_VERSION="$1" \
+    --read-only --tmpfs /tmp \
+    --cap-drop ALL --security-opt no-new-privileges \
+    --memory 256m \
+    --log-driver awslogs \
+    --log-opt awslogs-region=${region} \
+    --log-opt awslogs-group=${log_group} \
+    "$repository:$1" > /dev/null
+}
+
+healthy() {
+  for attempt in $(seq 1 20); do
+    curl -fsS --max-time 2 http://localhost/health > /dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+# Remember what is running now, in case we need to go back
+state_file=/var/lib/secure-status-api-tag
+previous=$(cat "$state_file" 2> /dev/null || true)
+
+aws ecr get-login-password --region ${region} \
+  | docker login --username AWS --password-stdin "$${repository%%/*}"
+docker pull --quiet "$repository:$tag"
+
+start "$tag"
+if healthy; then
+  echo "$tag" > "$state_file"
+  echo "Deployed $tag"
+  docker image prune -af > /dev/null
+  exit 0
+fi
+
+echo "New version is unhealthy" >&2
+if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then
+  start "$previous"
+  healthy && echo "Rolled back to $previous" >&2
+fi
+exit 1

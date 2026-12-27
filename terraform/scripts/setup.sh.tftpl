@@ -1,0 +1,36 @@
+#!/bin/bash
+# Runs once, when the server first starts
+set -euxo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+cat > /usr/local/bin/report-health <<'SCRIPT'
+#!/bin/bash
+healthy=0
+curl -fsS --max-time 5 http://localhost/health > /dev/null && healthy=1
+aws cloudwatch put-metric-data --region ${region} \
+  --namespace SecureStatusApi --metric-name Healthy --value "$healthy"
+SCRIPT
+chmod +x /usr/local/bin/report-health
+
+cat > /etc/systemd/system/report-health.service <<'UNIT'
+[Unit]
+Description=Report app health to CloudWatch
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/report-health
+UNIT
+
+cat > /etc/systemd/system/report-health.timer <<'UNIT'
+[Unit]
+Description=Check app health every minute
+[Timer]
+OnCalendar=minutely
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now report-health.timer

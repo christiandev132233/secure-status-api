@@ -66,7 +66,7 @@ resource "aws_instance" "app" {
   }
 
   root_block_device {
-    encrypted   = true
+    encrypted   = false
     volume_type = "gp3"
   }
 
